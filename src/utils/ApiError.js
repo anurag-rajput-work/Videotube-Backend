@@ -11,7 +11,6 @@ class ApiError extends Error {
     this.stack = stack;
     this.data = null;
     this.success = false;
-    this.errors = errors;
 
     if (stack) {
       this.stack = stack;

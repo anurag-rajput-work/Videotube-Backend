@@ -1,3 +1,11 @@
+# Handover document (local only)
+CONTEXT.md
+server.log
+
+# Debug artifacts (local only)
+cookies.txt
+cloudinary-debug.log
+
 # Logs
 logs
 *.log

@@ -1,8 +1,9 @@
 import { asynchandler } from "../utils/asynchandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import { User } from "../models/user.model.js";
-import { uploadToCloudinary } from "../utils/cloudinary.js";
+import { DeleteFromCloudinary, uploadToCloudinary } from "../utils/cloudinary.js";
 import ApiResponse from "../utils/ApiResponse.js";
+import jwt from "jsonwebtoken";
 
 const generateAccessAndRefreshToken = async (userId) => {
   try {
@@ -29,8 +30,8 @@ const registerUser = asynchandler(async (req, res) => {
     throw new ApiError(400, "Password must be at least 6 characters long");
   } else if (!email.includes("@")) {
     throw new ApiError(400, "Please enter a valid email");
-  } else if (req.files["avatar"] === undefined) {
-    throw new ApiError(400, "Please upload an avatar");
+  } else if (req.files?.["avatar"] === undefined) {
+   throw new ApiError(400, "Please upload an avatar");
   }
 
   //check if user already exists
@@ -55,14 +56,14 @@ const registerUser = asynchandler(async (req, res) => {
     coverImageLocalPath = req.files.coverImage[0].path;
   }
 
-  if (!avatarLocalPath) {
-    throw new ApiError(400, "Please upload an avatar");
-  }
+  // if (!avatarLocalPath) {
+  //   throw new ApiError(400, "Please upload an avatar");
+  // }
   //upload image to cloudinary
-  const avatar = await uploadToCloudinary(avatarLocalPath);
-  const coverImage = await uploadToCloudinary(coverImageLocalPath);
+  const avatar = avatarLocalPath ? await uploadToCloudinary(avatarLocalPath) : null;
+  const coverImage = coverImageLocalPath ? await uploadToCloudinary(coverImageLocalPath) : null;
 
-  if (!avatar) {
+  if (avatarLocalPath && !avatar) {
     throw new ApiError(500, "Failed to upload avatar");
   }
 
@@ -72,7 +73,7 @@ const registerUser = asynchandler(async (req, res) => {
     email,
     fullname,
     password,
-    avatar: avatar.url,
+    avatar: avatar?.url || "https://via.placeholder.com/150",
     coverImage: coverImage?.url || null,
   });
   //check user created successfully
@@ -123,7 +124,7 @@ const loginUser = asynchandler(async (req, res) => {
   // send cookie
   const options = {
     httpOnly: true,
-    secure: true,
+    secure: process.env.NODE_ENV === "production",
   };
 
   return res
@@ -158,7 +159,7 @@ const logoutUser = asynchandler(async (req, res) => {
 
     const options = {
       httpOnly: true,
-      secure: true,
+      secure: process.env.NODE_ENV === "production",
     };
     return res
       .status(200)
@@ -194,23 +195,23 @@ const refreshAccessToken = asynchandler(async (req, res) => {
       throw new ApiError(401, "Invalid refresh token");
     }
 
-    const { accessToken, newrefreshToken } =
+    const { accessToken, refreshToken: newRefreshToken } =
       await generateAccessAndRefreshToken(user._id);
     const options = {
       httpOnly: true,
-      secure: true,
+      secure: process.env.NODE_ENV === "production",
     };
 
     return res
       .status(200)
       .cookie("accessToken", accessToken, options)
-      .cookie("refreshToken", newrefreshToken, options)
+      .cookie("refreshToken", newRefreshToken, options)
       .json(
         new ApiResponse(
           200,
           {
             accessToken,
-            refreshToken: newrefreshToken,
+            refreshToken: newRefreshToken,
           },
           "Access token refreshed successfully"
         )
@@ -253,6 +254,7 @@ const getcurrentUser = asynchandler(async (req, res) => {
 });
 
 const updateUserProfile = asynchandler(async (req, res) => {
+
   const { username, email, fullname } = req.body;
 
   if (!(username || email || fullname)) {
@@ -284,9 +286,15 @@ const updateUserAvatar = asynchandler(async (req, res) => {
   }
 
   const avatar = await uploadToCloudinary(avatarLocalPath);
-  if (!avatar.url) {
+  if (!avatar || !avatar.url) {
     throw new ApiError(500, "Failed to upload avatar");
   }
+
+  const existingavatar = req.user.avatar;
+  if (existingavatar) {
+    await DeleteFromCloudinary(existingavatar);
+  }
+
 
   const user = await User.findByIdAndUpdate(
     req.user._id,
@@ -311,7 +319,7 @@ const updateUserCoverImage = asynchandler(async (req, res) => {
   }
 
   const coverImage = await uploadToCloudinary(coverImageLocalPath);
-  if (!coverImage.url) {
+  if (!coverImage || !coverImage.url) {
     throw new ApiError(500, "Failed to upload cover image");
   }
 
@@ -330,6 +338,22 @@ const updateUserCoverImage = asynchandler(async (req, res) => {
     .json(new ApiResponse(200, user, "User cover image updated successfully"));
 });
 
+const GetUserchannelprofile = asynchandler(async (req, res) => {
+  const { username } = req.params;
+
+  if(!username) {
+    throw new ApiError(400, "Username is required");
+  }
+
+  const user = await User.findOne({ username }).select("-password -refreshToken -watchHistory");
+  if (!user) {
+    throw new ApiError(404, "User not found");
+  }
+
+  return res
+    .status(200)
+    .json(new ApiResponse(200, user, "User channel profile fetched successfully"));
+});
 export {
   registerUser,
   loginUser,
@@ -338,5 +362,7 @@ export {
   changepassword,
   updateUserProfile,
   updateUserAvatar,
+  updateUserCoverImage,
   getcurrentUser,
+  GetUserchannelprofile,
 };
