@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { registerUser } from "../controllers/user.controllers.js";
+import { getuserwatchedhistory, registerUser } from "../controllers/user.controllers.js";
 import { upload } from "../middlewares/multer.middleware.js";
 import {
   loginUser,
@@ -11,6 +11,7 @@ import {
   updateUserAvatar,
   updateUserCoverImage,
   GetUserchannelprofile,
+  Getuserwatchedhistory,
 } from "../controllers/user.controllers.js";
 import { verifyJWT } from "../middlewares/auth.middleware.js";
 const router = Router();
@@ -34,3 +35,4 @@ router.route("/update-avatar").patch(verifyJWT, upload.single("avatar"), updateU
 router.route("/update-cover-image").patch(verifyJWT, upload.single("coverImage"), updateUserCoverImage);
 router.route("/channel/:username").get(verifyJWT, GetUserchannelprofile);
 export default router;
+router.route("/history").get(verifyJWT, Getuserwatchedhistory);
